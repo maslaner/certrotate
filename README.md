@@ -143,4 +143,6 @@ CertRotate, kullanıcının tercihine göre aşağıdaki iki lisanstan biriyle k
 
 Bu projeye gönderilen katkılar, aksi açıkça belirtilmedikçe aynı iki lisansla sunulmuş sayılır.
 
+Copyright (c) 2026 Mehmet Emin Aslaner
+
 SPDX-License-Identifier: Apache-2.0 OR MIT
