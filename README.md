@@ -133,3 +133,14 @@ docs/              iş analizi, mimari, kılavuz, runbook
 - Trust bundle yalnızca izlenir; MachineConfig rollout adaptörü yoktur.
 - OLM paketi gerçek bir katalogda denenmemiştir.
 - Gerçek AD CS, EJBCA, Vault ve OpenShift ortamında kabul testi yapılmadı; bu bileşenler sahte sunucu ve sahte küme ile test edildi.
+
+## Lisans
+
+CertRotate, kullanıcının tercihine göre aşağıdaki iki lisanstan biriyle kullanılabilir:
+
+- Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE))
+- MIT License ([LICENSE-MIT](LICENSE-MIT))
+
+Bu projeye gönderilen katkılar, aksi açıkça belirtilmedikçe aynı iki lisansla sunulmuş sayılır.
+
+SPDX-License-Identifier: Apache-2.0 OR MIT
