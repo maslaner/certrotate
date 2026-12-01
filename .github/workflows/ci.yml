@@ -39,7 +39,7 @@ jobs:
       - run: pip install bandit
       - run: bandit -q -r backend/app -x backend/app/assets -ll
       - run: docker build -q -t certrotate:scan .
-      - uses: aquasecurity/trivy-action@0.28.0
+      - uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: certrotate:scan
           severity: HIGH,CRITICAL
@@ -94,7 +94,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Trivy scan
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:ci
           severity: CRITICAL,HIGH
