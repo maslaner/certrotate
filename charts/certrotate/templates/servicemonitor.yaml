@@ -1,0 +1,40 @@
+{{- if and .Values.metrics.enabled .Values.metrics.serviceMonitor.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "certrotate.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+    {{- with .Values.metrics.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "certrotate.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      {{- if .Values.tls.enabled }}
+      scheme: https
+      tlsConfig:
+        {{- if .Values.metrics.serviceMonitor.caConfigMap }}
+        ca:
+          configMap:
+            name: {{ .Values.metrics.serviceMonitor.caConfigMap }}
+            key: {{ .Values.metrics.serviceMonitor.caConfigMapKey }}
+        {{- end }}
+        {{- with .Values.metrics.serviceMonitor.tlsServerName }}
+        serverName: {{ . }}
+        {{- end }}
+        insecureSkipVerify: {{ and .Values.metrics.serviceMonitor.insecureSkipVerify (not .Values.metrics.serviceMonitor.caConfigMap) }}
+      {{- end }}
+      interval: {{ .Values.metrics.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.metrics.serviceMonitor.scrapeTimeout }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "certrotate.secretName" . }}
+          key: {{ .Values.secret.keys.metricsToken }}
+{{- end }}

@@ -1,0 +1,233 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: certrotate-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: certrotate
+  namespace: certrotate-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: certrotate-discovery
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes]
+    verbs: [get, list]
+  - apiGroups: ["networking.k8s.io"]
+    resources: [ingresses]
+    verbs: [list]
+  - apiGroups: ["operator.openshift.io"]
+    resources: [ingresscontrollers]
+    verbs: [list]
+  - apiGroups: ["config.openshift.io"]
+    resources: [apiservers, ingresses, proxies, infrastructures]
+    verbs: [get]
+  - apiGroups: ["config.openshift.io"]
+    resources: [clusteroperators]
+    verbs: [get, list]
+  - apiGroups: ["imageregistry.operator.openshift.io"]
+    resources: [configs]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list]
+  - apiGroups: ["apps"]
+    resources: [deployments, statefulsets]
+    verbs: [list]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: [selfsubjectaccessreviews]
+    verbs: [create]
+---
+# Write role. Omit this ClusterRole and its binding for a read-only (monitoring) installation.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: certrotate-rotate
+rules:
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes]
+    verbs: [patch]
+  # OpenShift rejects spec.tls certificate/key edits unless the caller may create routes/custom-host
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes/custom-host]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [patch]
+  - apiGroups: ["apps"]
+    resources: [deployments, statefulsets]
+    verbs: [patch]
+  - apiGroups: ["", "events.k8s.io"]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: certrotate-discovery
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: certrotate-discovery}
+subjects: [{kind: ServiceAccount, name: certrotate, namespace: certrotate-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: certrotate-rotate
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: certrotate-rotate}
+subjects: [{kind: ServiceAccount, name: certrotate, namespace: certrotate-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: certrotate-own
+  namespace: certrotate-system
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, get, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: certrotate-own
+  namespace: certrotate-system
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: certrotate-own}
+subjects: [{kind: ServiceAccount, name: certrotate, namespace: certrotate-system}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: certrotate-openshift-config
+  namespace: openshift-config
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: certrotate-openshift-config
+  namespace: openshift-config
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: certrotate-openshift-config}
+subjects: [{kind: ServiceAccount, name: certrotate, namespace: certrotate-system}]
+---
+# Replace every REPLACE_ME before applying. Generate values with:
+#   SESSION_SECRET:        openssl rand -base64 48 | tr -d '\n'
+#   CERTROTATE_SECRET_KEY: python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
+#   METRICS_TOKEN:         openssl rand -hex 24
+# Back up CERTROTATE_SECRET_KEY: stored cluster credentials cannot be decrypted without it.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: certrotate-config
+  namespace: certrotate-system
+type: Opaque
+stringData:
+  SESSION_SECRET: REPLACE_ME
+  CERTROTATE_SECRET_KEY: REPLACE_ME
+  METRICS_TOKEN: REPLACE_ME
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: certrotate-data
+  namespace: certrotate-system
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: certrotate
+  namespace: certrotate-system
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: certrotate}}
+  template:
+    metadata:
+      labels: {app: certrotate}
+    spec:
+      serviceAccountName: certrotate
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: certrotate
+          image: ghcr.io/example/certrotate:0.6.1
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: AUTH_MODE, value: ldap}
+            - {name: KUBE_MODE, value: incluster}
+            - {name: DATA_DIR, value: /data}
+            - {name: COOKIE_SECURE, value: "true"}
+            - {name: LOG_LEVEL, value: INFO}
+            - {name: DISCOVERY_INTERVAL_SECONDS, value: "600"}
+            - {name: ENGINE_INTERVAL_SECONDS, value: "30"}
+            - {name: HOME, value: /tmp}
+            - {name: JWT_TTL_SECONDS, value: "28800"}
+            - {name: LDAP_RESYNC_INTERVAL, value: "900"}      # seconds; 0 = off. Re-reads LDAP roles of known users (leader only)
+            - {name: AUDIT_RETENTION_DAYS, value: "0"}         # 0 = keep forever; >0 archives older rows (AUDIT_ARCHIVE_DIR, default /data/audit-archive)
+            - {name: ISSUER_TIMEOUT_SECONDS, value: "0"}       # 0 = per-adapter defaults; every outbound call also has a hard wall-clock deadline
+            - {name: REQUEST_STUCK_MINUTES, value: "60"}
+            # Optional, uncomment as needed:
+            # - {name: PUBLIC_URL, value: "https://certrotate.apps.example.com"}   # notification links, OIDC redirect and post-logout URLs
+            # - {name: BACKUP_DIR, value: /data/backups}                           # scheduled SQLite backup; also BACKUP_INTERVAL_SECONDS (86400), BACKUP_KEEP (14)
+            # - {name: TLS_CERT_FILE, value: /tls/tls.crt}                         # HTTPS inside the pod (mount a kubernetes.io/tls Secret at /tls,
+            # - {name: TLS_KEY_FILE, value: /tls/tls.key}                          #   switch the probes to scheme HTTPS and the Route to reencrypt)
+            # - {name: SYSTEM_NAMESPACE_PREFIXES, value: "openshift,openshift-*,kube-*"}
+            - name: DATABASE_URL                                  # set by creating the Secret certrotate-database (PostgreSQL; then drop the PVC and raise replicas)
+              valueFrom: {secretKeyRef: {name: certrotate-database, key: DATABASE_URL, optional: true}}
+            - name: CERTROTATE_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: SESSION_SECRET
+              valueFrom: {secretKeyRef: {name: certrotate-config, key: SESSION_SECRET}}
+            - name: CERTROTATE_SECRET_KEY
+              valueFrom: {secretKeyRef: {name: certrotate-config, key: CERTROTATE_SECRET_KEY}}
+            - name: METRICS_TOKEN
+              valueFrom: {secretKeyRef: {name: certrotate-config, key: METRICS_TOKEN, optional: true}}
+          startupProbe: {httpGet: {path: /api/health, port: http}, periodSeconds: 5, failureThreshold: 30}
+          livenessProbe: {httpGet: {path: /api/health, port: http}, periodSeconds: 20, timeoutSeconds: 5}
+          readinessProbe: {httpGet: {path: /api/ready, port: http}, periodSeconds: 10, timeoutSeconds: 5}
+          resources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 512Mi}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: certrotate-data}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: certrotate
+  namespace: certrotate-system
+spec:
+  selector: {app: certrotate}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: certrotate
+  namespace: certrotate-system
+spec:
+  to: {kind: Service, name: certrotate}
+  port: {targetPort: http}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

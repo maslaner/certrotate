@@ -1,0 +1,31 @@
+CertRotate {{ .Chart.AppVersion }} installed in namespace {{ .Release.Namespace }}.
+{{- if .Values.route.enabled }}
+
+UI: https://$(oc -n {{ .Release.Namespace }} get route {{ include "certrotate.fullname" . }} -o jsonpath='{.spec.host}')
+{{- else }}
+
+UI: oc -n {{ .Release.Namespace }} port-forward svc/{{ include "certrotate.fullname" . }} 8080:{{ .Values.service.port }}
+{{- end }}
+{{- if not .Values.secret.existingSecret }}
+
+Secret {{ include "certrotate.secretName" . }} is managed by this chart. Missing values were generated
+and are kept across upgrades. Back up CERTROTATE_SECRET_KEY: without it stored cluster credentials
+cannot be decrypted.
+
+Local administrator (also the break-glass account when LDAP is enabled):
+  user: {{ .Values.secret.localAdminUser }}
+  password: oc -n {{ .Release.Namespace }} get secret {{ include "certrotate.secretName" . }} -o jsonpath='{.data.{{ .Values.secret.keys.localAdminPassword }}}' | base64 -d
+Configure LDAP and clusters under Settings after the first login.
+{{- else }}
+
+The Secret {{ .Values.secret.existingSecret }} must exist before the pod can start and contain the keys
+{{ .Values.secret.keys.sessionSecret }}, {{ .Values.secret.keys.secretKey }}{{ if .Values.metrics.enabled }}, {{ .Values.secret.keys.metricsToken }}{{ end }}.
+{{- end }}
+{{- if not .Values.rbac.write }}
+
+Read-only mode: the rotate ClusterRole is not installed. Discovery and monitoring work; rotation will be denied by the API server.
+{{- end }}
+{{- if not .Values.persistence.enabled }}
+
+WARNING: persistence is disabled. State is lost on every pod restart.
+{{- end }}

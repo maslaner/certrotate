@@ -1,0 +1,11 @@
+line-length = 200
+target-version = "py312"
+exclude = [".deps", "frontend"]
+
+[lint]
+select = ["E", "F", "W", "B", "UP", "S102", "S307", "S602", "S605", "S608"]
+ignore = ["E501", "E402", "E701", "E702", "E731", "B008", "B904", "UP007", "UP035", "E741"]
+
+[lint.per-file-ignores]
+"backend/tests/*" = ["B", "E501", "S", "F811"]
+"backend/demo/*" = ["B", "S"]

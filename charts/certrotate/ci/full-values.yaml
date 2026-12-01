@@ -1,0 +1,17 @@
+config:
+  authMode: local
+  verifyConnectHost: router.apps.example.com
+secret:
+  slackWebhookUrl: https://hooks.slack.com/services/T000/B000/XXXX
+route:
+  host: certrotate.apps.example.com
+metrics:
+  serviceMonitor: {enabled: true}
+  prometheusRule: {enabled: true}
+networkPolicy:
+  enabled: true
+  egress:
+    kubeApi: {cidrs: [10.0.0.10/32]}
+    ldap: {cidrs: [10.0.1.5/32]}
+    cas: {cidrs: [10.0.2.0/24]}
+    smtp: {cidrs: [10.0.3.7/32]}

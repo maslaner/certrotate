@@ -1,0 +1,65 @@
+/* ---------- phone layout (loaded last) ----------
+   Tables already stack into cards through .table.stackable (components.css); this file adds touch-sized controls,
+   sticky action bars and usable text areas. Everything is scoped to narrow screens. */
+@media (max-width: 719px) {
+  .main { max-width: 100vw; }
+
+  /* touch targets: at least 44x44 css px */
+  .btn, .btn-sm { min-height: 44px; height: auto; min-width: 44px; padding-top: 0; padding-bottom: 0; }
+  .btn-icon, .btn-icon.btn-sm { width: 44px; height: 44px; }
+  .btn.nav-toggle, li.nav-drawer-close .btn { width: 44px; height: 44px; }
+  .input, .select-btn { min-height: 44px; height: 44px; font-size: 16px; }
+  .textarea { height: auto; font-size: 16px; }
+  .lang-switch button { height: 44px; min-width: 44px; }
+  .tab { height: 44px; }
+  .segmented button { min-height: 44px; height: auto; }
+  .scope-toggle { min-height: 44px; border-radius: 22px; padding: 0 16px; }
+  .modal-x { width: 44px; height: 44px; }
+  .th-sort { min-height: 44px; min-width: 44px; }
+  .select-opt { min-height: 44px; display: flex; align-items: center; }
+  .chip { height: 44px; }
+  .chip-x { height: 44px; min-width: 44px; justify-content: center; }
+  .chips-field { height: 44px; font-size: 16px; }
+  .menu-item { min-height: 44px; }
+  .nav-link { height: 44px; }
+  .pager-btns .btn { min-width: 44px; }
+  .check, .radio, .switch { min-height: 44px; align-items: center; }
+  .check label, .radio label, .switch label { min-height: 44px; display: flex; align-items: center; flex: 1; }
+  .check input, .radio input { width: 22px; height: 22px; margin: 0; }
+  .switch-track { width: 40px; height: 24px; border-radius: 12px; }
+  .switch-track::after { width: 20px; height: 20px; }
+  .switch-input:checked + label .switch-track::after { transform: translateX(16px); }
+
+  /* card rows: selection checkbox gets a full touch area in the corner of the card */
+  .table.stackable td.col-check { right: 0; top: 0; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; }
+  .table.stackable td.col-check input { width: 22px; height: 22px; }
+  .table.stackable tr.is-link { padding-right: 48px; }
+  .table.stackable td .btn, .table.stackable td .btn-sm { min-height: 44px; }
+  .table.stackable td.al-r { justify-content: space-between; }
+  .table-wrap { overflow-x: hidden; }
+  .table-wrap.tall { max-height: none; }
+
+  /* filters and toolbars use the full width */
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
+  .filters > * { width: 100%; min-width: 0; flex: none; max-width: none; }
+  .filters > .filter-search, .filters > .scope-filter, .filters > .checkbox, .filters > .btn, .filters > label { grid-column: 1 / -1; }
+  .scope-filter { justify-self: start; width: auto; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1 1 auto; }
+
+  /* sticky bars: the selection toolbar, wizard footer and modal footer stay on screen */
+  .bulkbar { position: sticky; top: calc(var(--nav-h) + 8px); z-index: 40; box-shadow: var(--shadow); background: var(--surface); border-color: var(--accent-border); }
+  .bulkbar .btn { flex: 1 1 auto; }
+  .bulk-count { flex: 1 0 100%; }
+  .panel-foot { position: sticky; bottom: 0; z-index: 30; }
+  .panel-foot .btn { flex: 1; }
+  .appr-foot .btn, .appr-actions .btn { flex: 1; }
+  .modal-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+
+  /* PEM / kubeconfig / template text areas */
+  .textarea { min-height: 140px; width: 100%; max-width: 100%; }
+  .textarea.mono { font-size: 14px; white-space: pre; overflow-x: auto; }
+  .codeblock pre { max-width: 100%; overflow-x: auto; }
+  .preview-box { max-width: 100%; }
+  .toasts { left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: none; }
+}

@@ -1,0 +1,24 @@
+name: weekly-scan
+
+# The base image gets security fixes without any commit here; rebuild and rescan weekly.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --pull -t certrotate:scan .
+      - uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: certrotate:scan
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

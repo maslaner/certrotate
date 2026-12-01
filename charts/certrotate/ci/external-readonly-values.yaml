@@ -1,0 +1,9 @@
+secret:
+  existingSecret: certrotate-external
+  keys: {sessionSecret: session, secretKey: fernet, metricsToken: metrics}
+rbac: {write: false}
+route: {enabled: false}
+persistence: {existingClaim: my-claim}
+metrics:
+  serviceMonitor: {enabled: true}
+  prometheusRule: {enabled: true}

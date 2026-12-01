@@ -1,0 +1,256 @@
+{{- $secret := include "certrotate.secretName" . }}
+{{- $k := .Values.secret.keys }}
+{{- $db := or .Values.database.url .Values.database.existingSecret }}
+{{- if and .Values.backup.enabled $db }}
+{{- fail "backup.enabled applies to SQLite only; with PostgreSQL back up the database with pg_dump (docs/operations.md)" }}
+{{- end }}
+{{- if and .Values.tls.enabled (not .Values.tls.existingSecret) }}
+{{- fail "tls.enabled requires tls.existingSecret (a kubernetes.io/tls Secret)" }}
+{{- end }}
+{{- $archive := or .Values.audit.archiveDir (and .Values.audit.existingClaim "/audit-archive") }}
+{{- $backupDir := or .Values.backup.dir (and .Values.backup.existingClaim "/backups") }}
+{{- if and (not $db) (gt (int .Values.replicaCount) 1) }}
+{{- fail "replicaCount > 1 requires PostgreSQL: set database.url or database.existingSecret (SQLite is single-writer)" }}
+{{- end }}
+{{- if and (not $db) (ne .Values.strategy "Recreate") }}
+{{- fail "strategy must be Recreate with SQLite; set database.url or database.existingSecret to use RollingUpdate" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "certrotate.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  strategy:
+    type: {{ .Values.strategy }}
+  selector:
+    matchLabels:
+      {{- include "certrotate.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "certrotate.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- if or .Values.podAnnotations (not .Values.secret.existingSecret) }}
+      annotations:
+        {{- if not .Values.secret.existingSecret }}
+        checksum/secret-values: {{ toJson .Values.secret | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "certrotate.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: certrotate
+          image: "{{ .Values.image.repository }}:{{ default .Chart.AppVersion .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - {name: AUTH_MODE, value: {{ .Values.config.authMode | quote }}}
+            - {name: KUBE_MODE, value: {{ .Values.config.kubeMode | quote }}}
+            - {name: DATA_DIR, value: {{ .Values.config.dataDir | quote }}}
+            - {name: COOKIE_SECURE, value: {{ .Values.config.cookieSecure | quote }}}
+            - {name: LOG_LEVEL, value: {{ .Values.config.logLevel | quote }}}
+            - {name: DISCOVERY_INTERVAL_SECONDS, value: {{ .Values.config.discoveryIntervalSeconds | quote }}}
+            - {name: ENGINE_INTERVAL_SECONDS, value: {{ .Values.config.engineIntervalSeconds | quote }}}
+            - {name: HOME, value: /tmp}
+            - {name: ALLOW_SELF_APPROVAL, value: {{ .Values.config.allowSelfApproval | quote }}}
+            {{- with .Values.config.publicUrl }}
+            - {name: PUBLIC_URL, value: {{ . | quote }}}
+            {{- end }}
+            - name: CERTROTATE_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            {{- with .Values.config.verifyConnectHost }}
+            - {name: VERIFY_CONNECT_HOST, value: {{ . | quote }}}
+            {{- end }}
+            - {name: JWT_TTL_SECONDS, value: {{ .Values.config.jwtTtlSeconds | quote }}}
+            - {name: LDAP_RESYNC_INTERVAL, value: {{ .Values.config.ldapResyncIntervalSeconds | quote }}}
+            - {name: RENEW_BEFORE_DAYS, value: {{ .Values.config.renewBeforeDays | quote }}}
+            - {name: WARN_DAYS, value: {{ .Values.config.warnDays | quote }}}
+            - {name: KEY_ALGORITHM, value: {{ .Values.config.keyAlgorithm | quote }}}
+            - {name: SYSTEM_NAMESPACE_PREFIXES, value: {{ .Values.config.systemNamespacePrefixes | quote }}}
+            - {name: VERIFY_TIMEOUT_SECONDS, value: {{ .Values.config.verifyTimeoutSeconds | quote }}}
+            - {name: VERIFY_RETRIES, value: {{ .Values.config.verifyRetries | quote }}}
+            - {name: ISSUER_TIMEOUT_SECONDS, value: {{ .Values.config.issuerTimeoutSeconds | quote }}}
+            - {name: REQUEST_STUCK_MINUTES, value: {{ .Values.config.requestStuckMinutes | quote }}}
+            - {name: AUDIT_RETENTION_DAYS, value: {{ .Values.audit.retentionDays | quote }}}
+            {{- with .Values.config.caBundleFile }}
+            - {name: CA_BUNDLE_FILE, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .Values.config.managedLabel }}
+            - {name: MANAGED_LABEL, value: {{ . | quote }}}
+            {{- end }}
+            {{- with .Values.config.corsOrigins }}
+            - {name: CORS_ORIGINS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- if .Values.config.enableApiDocs }}
+            - {name: ENABLE_API_DOCS, value: "true"}
+            {{- end }}
+            {{- with $archive }}
+            - {name: AUDIT_ARCHIVE_DIR, value: {{ . | quote }}}
+            {{- end }}
+            {{- if .Values.backup.enabled }}
+            - {name: BACKUP_DIR, value: {{ default (printf "%s/backups" .Values.config.dataDir) $backupDir | quote }}}
+            - {name: BACKUP_INTERVAL_SECONDS, value: {{ .Values.backup.intervalSeconds | quote }}}
+            - {name: BACKUP_KEEP, value: {{ .Values.backup.keep | quote }}}
+            {{- end }}
+            {{- if .Values.tls.enabled }}
+            - {name: TLS_CERT_FILE, value: {{ .Values.tls.mountPath }}/tls.crt}
+            - {name: TLS_KEY_FILE, value: {{ .Values.tls.mountPath }}/tls.key}
+            {{- end }}
+            {{- with .Values.ldap.url }}
+            - {name: LDAP_URL, value: {{ . | quote }}}
+            - {name: LDAP_START_TLS, value: {{ $.Values.ldap.startTls | quote }}}
+            - {name: LDAP_VERIFY, value: {{ $.Values.ldap.verify | quote }}}
+            {{- with $.Values.ldap.caFile }}
+            - {name: LDAP_CA_FILE, value: {{ . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.bindDn }}
+            - {name: LDAP_BIND_DN, value: {{ . | quote }}}
+            {{- end }}
+            - name: LDAP_BIND_PASSWORD
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.ldapBindPassword "optional" true) | nindent 16 }}
+            {{- with $.Values.ldap.userBase }}
+            - {name: LDAP_USER_BASE, value: {{ . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.userFilter }}
+            - {name: LDAP_USER_FILTER, value: {{ . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.groupAttr }}
+            - {name: LDAP_GROUP_ATTR, value: {{ . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.displayAttr }}
+            - {name: LDAP_DISPLAY_ATTR, value: {{ . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.adminGroups }}
+            - {name: LDAP_ADMIN_GROUPS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.approverGroups }}
+            - {name: LDAP_APPROVER_GROUPS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.operatorGroups }}
+            - {name: LDAP_OPERATOR_GROUPS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- with $.Values.ldap.viewerGroups }}
+            - {name: LDAP_VIEWER_GROUPS, value: {{ join "," . | quote }}}
+            {{- end }}
+            {{- end }}
+            - name: SESSION_SECRET
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.sessionSecret) | nindent 16 }}
+            - name: CERTROTATE_SECRET_KEY
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.secretKey) | nindent 16 }}
+            {{- if .Values.metrics.enabled }}
+            - name: METRICS_TOKEN
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.metricsToken) | nindent 16 }}
+            {{- end }}
+            - name: LOCAL_ADMIN_USER
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.localAdminUser "optional" true) | nindent 16 }}
+            - name: LOCAL_ADMIN_PASSWORD
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.localAdminPassword "optional" true) | nindent 16 }}
+            - name: SLACK_WEBHOOK_URL
+              valueFrom:
+                {{- include "certrotate.secretKeyRef" (dict "name" $secret "key" $k.slackWebhookUrl "optional" true) | nindent 16 }}
+            {{- if $db }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ default (printf "%s-database" (include "certrotate.fullname" .)) .Values.database.existingSecret }}
+                  key: {{ .Values.database.existingSecretKey }}
+            {{- end }}
+            {{- with .Values.config.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /api/health, port: http{{ if .Values.tls.enabled }}, scheme: HTTPS{{ end }}}
+            periodSeconds: 5
+            failureThreshold: 30
+          livenessProbe:
+            httpGet: {path: /api/health, port: http{{ if .Values.tls.enabled }}, scheme: HTTPS{{ end }}}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /api/ready, port: http{{ if .Values.tls.enabled }}, scheme: HTTPS{{ end }}}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: {{ .Values.config.dataDir }}}
+            - {name: tmp, mountPath: /tmp}
+            {{- if .Values.tls.enabled }}
+            - {name: tls, mountPath: {{ .Values.tls.mountPath }}, readOnly: true}
+            {{- end }}
+            {{- if .Values.audit.existingClaim }}
+            - {name: audit-archive, mountPath: {{ $archive }}}
+            {{- end }}
+            {{- if and .Values.backup.enabled .Values.backup.existingClaim }}
+            - {name: backups, mountPath: {{ $backupDir }}}
+            {{- end }}
+      volumes:
+        - name: data
+          {{- if and .Values.persistence.enabled (not $db) }}
+          persistentVolumeClaim:
+            claimName: {{ include "certrotate.pvcName" . }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.existingSecret }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if .Values.audit.existingClaim }}
+        - name: audit-archive
+          persistentVolumeClaim:
+            claimName: {{ .Values.audit.existingClaim }}
+        {{- end }}
+        {{- if and .Values.backup.enabled .Values.backup.existingClaim }}
+        - name: backups
+          persistentVolumeClaim:
+            claimName: {{ .Values.backup.existingClaim }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

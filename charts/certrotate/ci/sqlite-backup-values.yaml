@@ -1,0 +1,10 @@
+# SQLite with the scheduled backup on its own volume.
+backup:
+  enabled: true
+  intervalSeconds: 43200
+  keep: 7
+  existingClaim: certrotate-backups
+audit:
+  retentionDays: 90
+config:
+  ldapResyncIntervalSeconds: 0

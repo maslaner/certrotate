@@ -1,0 +1,56 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $e := .Values.networkPolicy.egress }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "certrotate.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "certrotate.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - {port: 8080, protocol: TCP}
+      from:
+        {{- if .Values.networkPolicy.ingress.fromOpenShiftIngress }}
+        - namespaceSelector:
+            matchLabels:
+              network.openshift.io/policy-group: ingress
+        {{- end }}
+        {{- if .Values.networkPolicy.ingress.fromOpenShiftMonitoring }}
+        - namespaceSelector:
+            matchLabels:
+              network.openshift.io/policy-group: monitoring
+        {{- end }}
+        {{- with .Values.networkPolicy.ingress.extraFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+  egress:
+    {{- if $e.dns.enabled }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              {{- toYaml $e.dns.namespaceSelector | nindent 14 }}
+      ports:
+        {{- toYaml $e.dns.ports | nindent 8 }}
+    {{- end }}
+    {{- range $name := list "kubeApi" "ldap" "cas" "smtp" "webhooks" }}
+    {{- $g := index $e $name }}
+    {{- if $g.cidrs }}
+    - to:
+        {{- range $g.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+      ports:
+        {{- toYaml $g.ports | nindent 8 }}
+    {{- end }}
+    {{- end }}
+    {{- with $e.extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

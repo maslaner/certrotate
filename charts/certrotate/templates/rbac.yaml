@@ -1,0 +1,158 @@
+{{- if .Values.rbac.create }}
+{{- $fn := include "certrotate.fullname" . }}
+{{- $sa := include "certrotate.serviceAccountName" . }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fn }}-discovery
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [get, list]
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes]
+    verbs: [get, list]
+  - apiGroups: ["networking.k8s.io"]
+    resources: [ingresses]
+    verbs: [list]
+  - apiGroups: ["operator.openshift.io"]
+    resources: [ingresscontrollers]
+    verbs: [list]
+  - apiGroups: ["config.openshift.io"]
+    resources: [apiservers, ingresses, proxies, infrastructures]
+    verbs: [get]
+  - apiGroups: ["config.openshift.io"]
+    resources: [clusteroperators]
+    verbs: [get, list]
+  - apiGroups: ["imageregistry.operator.openshift.io"]
+    resources: [configs]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get, list]
+  - apiGroups: ["apps"]
+    resources: [deployments, statefulsets]
+    verbs: [list]
+  - apiGroups: ["authorization.k8s.io"]
+    resources: [selfsubjectaccessreviews]
+    verbs: [create]
+  {{- with .Values.rbac.extraClusterRules }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fn }}-discovery
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fn }}-discovery
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.rbac.write }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $fn }}-rotate
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes]
+    verbs: [patch]
+  # OpenShift rejects spec.tls certificate/key edits unless the caller may create routes/custom-host
+  - apiGroups: ["route.openshift.io"]
+    resources: [routes/custom-host]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [patch]
+  - apiGroups: ["apps"]
+    resources: [deployments, statefulsets]
+    verbs: [patch]
+  - apiGroups: ["", "events.k8s.io"]
+    resources: [events]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $fn }}-rotate
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $fn }}-rotate
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fn }}-own
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, get, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fn }}-own
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fn }}-own
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+{{- if .Values.rbac.openshiftConfigConfigMaps }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $fn }}-openshift-config
+  namespace: {{ .Values.rbac.openshiftConfigNamespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $fn }}-openshift-config
+  namespace: {{ .Values.rbac.openshiftConfigNamespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $fn }}-openshift-config
+subjects:
+  - kind: ServiceAccount
+    name: {{ $sa }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}

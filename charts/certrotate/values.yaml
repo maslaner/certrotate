@@ -1,0 +1,230 @@
+image:
+  repository: ghcr.io/example/certrotate
+  tag: ""            # defaults to .Chart.appVersion
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Without database.url/existingSecret (SQLite) only one replica is allowed and the strategy must be Recreate:
+# state is a SQLite file on a ReadWriteOnce volume.
+# With PostgreSQL, replicaCount may be raised and strategy set to RollingUpdate (see docs/operations.md).
+replicaCount: 1
+strategy: Recreate
+
+# Optional PostgreSQL (DATABASE_URL). Empty = SQLite on the persistence volume.
+database:
+  # postgresql://user:pass@host:5432/dbname?sslmode=require ; stored in a chart-managed Secret.
+  # Prefer existingSecret for real credentials.
+  url: ""
+  # Secret that already holds the URL (External Secrets, Sealed Secrets, operator-generated).
+  existingSecret: ""
+  existingSecretKey: DATABASE_URL
+
+config:
+  authMode: ldap            # ldap | local
+  kubeMode: incluster       # auto | incluster | kubeconfig | token
+  cookieSecure: true
+  logLevel: INFO
+  discoveryIntervalSeconds: 600
+  engineIntervalSeconds: 30
+  verifyConnectHost: ""
+  publicUrl: ""           # base URL placed in notifications, for example https://certrotate.apps.example.com
+  allowSelfApproval: false
+  dataDir: /data
+  jwtTtlSeconds: 28800                 # JWT_TTL_SECONDS: lifetime of a sign-in (session cookie / bearer token)
+  # Directory resync (LDAP_RESYNC_INTERVAL): how often the roles of known LDAP users are re-read from the directory so a demotion or
+  # removal applies without a new sign-in. 0 = off. Runs on the scheduler leader only. OIDC users refresh only at sign-in.
+  ldapResyncIntervalSeconds: 900
+  renewBeforeDays: 30                  # RENEW_BEFORE_DAYS: default policy lead time
+  warnDays: 30                         # WARN_DAYS
+  keyAlgorithm: RSA-3072               # KEY_ALGORITHM for new keys
+  caBundleFile: ""                     # CA_BUNDLE_FILE: extra trust anchors for outbound TLS (path inside the pod)
+  systemNamespacePrefixes: "openshift,openshift-*,kube-*"   # SYSTEM_NAMESPACE_PREFIXES (comma separated, glob); also editable under Settings
+  managedLabel: ""                     # MANAGED_LABEL: only manage objects carrying this label
+  verifyTimeoutSeconds: 10             # VERIFY_TIMEOUT_SECONDS (TLS handshake check; hard deadline is twice this)
+  verifyRetries: 3                     # VERIFY_RETRIES
+  issuerTimeoutSeconds: 0              # ISSUER_TIMEOUT_SECONDS: 0 = adapter defaults; each call also has a hard deadline of twice this
+  requestStuckMinutes: 60              # REQUEST_STUCK_MINUTES
+  corsOrigins: []                      # CORS_ORIGINS (list); empty = same origin only
+  enableApiDocs: false                 # ENABLE_API_DOCS: serve /api/docs and /api/openapi.json
+  extraEnv: []              # list of {name, value} or {name, valueFrom}
+
+# LDAP bootstrap from the environment. Used only until LDAP is saved under Settings > LDAP (the stored configuration wins).
+# The bind password is read from the Secret key secret.keys.ldapBindPassword.
+ldap:
+  url: ""                   # ldaps://dc.example.com:636 (empty = nothing is set from the environment)
+  startTls: false           # LDAP_START_TLS
+  verify: true              # LDAP_VERIFY: never turn this off outside a lab
+  caFile: ""                # LDAP_CA_FILE (path inside the pod; mount it with extraVolumes-free means, or paste the PEM under Settings)
+  bindDn: ""
+  userBase: ""
+  userFilter: ""            # empty = built-in default (sAMAccountName)
+  groupAttr: ""             # empty = memberOf
+  displayAttr: ""           # empty = displayName
+  adminGroups: []
+  approverGroups: []
+  operatorGroups: []
+  viewerGroups: []
+
+# Single sign-on (OIDC) is configured under Settings > Single sign-on and stored encrypted; there are no environment variables.
+# What the chart must provide for it: config.publicUrl (redirect URI https://<host>/api/auth/oidc/callback and the post-logout redirect
+# https://<host>/ must be registered at the provider) and a route that is reachable by the browser.
+
+# Audit retention (AUDIT_RETENTION_DAYS / AUDIT_ARCHIVE_DIR): rows older than this are written to a signed archive and removed. 0 = keep forever.
+audit:
+  retentionDays: 0
+  archiveDir: ""            # default <dataDir>/audit-archive. With PostgreSQL the data dir is an emptyDir: set existingClaim (ReadWriteMany for replicas)
+  existingClaim: ""         # PVC mounted at archiveDir (or /audit-archive when archiveDir is empty)
+
+# Scheduled SQLite backup (BACKUP_DIR / BACKUP_INTERVAL_SECONDS / BACKUP_KEEP). SQLite only: with PostgreSQL use pg_dump.
+backup:
+  enabled: false
+  dir: ""                   # default <dataDir>/backups (on the data volume: it dies with the volume; prefer existingClaim)
+  intervalSeconds: 86400
+  keep: 14
+  existingClaim: ""         # PVC mounted at backup.dir (or /backups when dir is empty)
+
+# TLS inside the pod (TLS_CERT_FILE / TLS_KEY_FILE) from a kubernetes.io/tls Secret. Use with route.tls.termination: reencrypt
+# (+ destinationCACertificate) or passthrough. Probes and the ServiceMonitor switch to HTTPS.
+tls:
+  enabled: false
+  existingSecret: ""        # kubernetes.io/tls Secret with tls.crt and tls.key (for example from service-ca: service.beta.openshift.io/serving-cert-secret-name)
+  mountPath: /tls
+
+# Credentials. Either let the chart manage a Secret or reference an existing one
+# (for example one produced by External Secrets Operator or Sealed Secrets).
+secret:
+  existingSecret: ""
+  # Key names inside the Secret. Override when an external store uses other names.
+  keys:
+    sessionSecret: SESSION_SECRET
+    secretKey: CERTROTATE_SECRET_KEY
+    metricsToken: METRICS_TOKEN
+    localAdminUser: LOCAL_ADMIN_USER
+    localAdminPassword: LOCAL_ADMIN_PASSWORD
+    slackWebhookUrl: SLACK_WEBHOOK_URL
+    ldapBindPassword: LDAP_BIND_PASSWORD
+  # Used only when existingSecret is empty. Empty values are generated on first
+  # install and kept on upgrade (looked up from the live Secret).
+  sessionSecret: ""
+  # Fernet key (urlsafe base64, 32 bytes). Losing it makes stored credentials unreadable.
+  secretKey: ""
+  metricsToken: ""
+  localAdminUser: admin
+  localAdminPassword: ""
+  slackWebhookUrl: ""
+  ldapBindPassword: ""      # written to the managed Secret only when set; with existingSecret add the key yourself
+  keepOnUninstall: true
+
+metrics:
+  # When true, a METRICS_TOKEN is expected in the Secret so /metrics is served.
+  enabled: true
+  serviceMonitor:
+    enabled: false
+    interval: 60s
+    scrapeTimeout: 20s
+    labels: {}
+    # The ServiceMonitor scrapes over HTTPS when tls.enabled. Certificate verification needs the CA that signed the serving certificate:
+    # set tlsServerName and caConfigMap (a ConfigMap in the release namespace holding service-ca.crt), or leave insecureSkipVerify at true.
+    insecureSkipVerify: true
+    tlsServerName: ""
+    caConfigMap: ""
+    caConfigMapKey: service-ca.crt
+  prometheusRule:
+    enabled: false
+    labels: {}
+    discoveryStaleMinutes: 30
+    for: 10m
+
+service:
+  type: ClusterIP
+  port: 8080
+
+route:
+  enabled: true
+  host: ""
+  annotations: {}
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+    # reencrypt only: CA that signed the pod certificate (tls.*), so the router can verify the pod.
+    destinationCACertificate: ""
+    # Optional custom certificate; empty uses the router default certificate.
+    certificate: ""
+    key: ""
+    caCertificate: ""
+
+persistence:
+  enabled: true
+  existingClaim: ""
+  size: 1Gi
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+  keepOnUninstall: true
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+  # false = read-only (monitoring) mode: the write ClusterRole is not created or bound.
+  write: true
+  # Role in openshift-config for reading trusted CA ConfigMaps.
+  openshiftConfigConfigMaps: true
+  openshiftConfigNamespace: openshift-config
+  extraClusterRules: []     # appended to the read ClusterRole
+
+networkPolicy:
+  enabled: false
+  # Ingress to port 8080.
+  ingress:
+    fromOpenShiftIngress: true
+    fromOpenShiftMonitoring: true
+    extraFrom: []           # raw NetworkPolicyPeer entries
+  # Egress is default-deny except for what is listed. Each entry: cidrs + ports.
+  egress:
+    dns:
+      enabled: true
+      namespaceSelector: {kubernetes.io/metadata.name: openshift-dns}
+      ports: [{port: 5353, protocol: UDP}, {port: 5353, protocol: TCP}, {port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+    kubeApi:                # local and every managed cluster API server
+      cidrs: []
+      ports: [{port: 6443, protocol: TCP}, {port: 443, protocol: TCP}]
+    ldap:
+      cidrs: []
+      ports: [{port: 636, protocol: TCP}, {port: 389, protocol: TCP}]
+    cas:                    # issuers (AD CS, EJBCA, Vault, ACME) and router hosts used for verification
+      cidrs: []
+      ports: [{port: 443, protocol: TCP}]
+    smtp:
+      cidrs: []
+      ports: [{port: 587, protocol: TCP}, {port: 465, protocol: TCP}, {port: 25, protocol: TCP}]
+    webhooks:               # Slack/Teams/SIEM
+      cidrs: []
+      ports: [{port: 443, protocol: TCP}]
+    extra: []               # raw NetworkPolicyEgressRule entries
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 512Mi}
+
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: {type: RuntimeDefault}
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities: {drop: [ALL]}
+  seccompProfile: {type: RuntimeDefault}
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""

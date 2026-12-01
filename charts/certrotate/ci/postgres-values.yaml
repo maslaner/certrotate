@@ -1,0 +1,5 @@
+# PostgreSQL, multiple replicas. Exercised by `make helm-lint`.
+database:
+  existingSecret: certrotate-db
+replicaCount: 2
+strategy: RollingUpdate

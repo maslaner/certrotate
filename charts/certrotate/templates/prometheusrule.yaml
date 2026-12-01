@@ -1,0 +1,68 @@
+{{- if and .Values.metrics.enabled .Values.metrics.prometheusRule.enabled }}
+{{- $stale := int .Values.metrics.prometheusRule.discoveryStaleMinutes }}
+{{- $for := .Values.metrics.prometheusRule.for }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "certrotate.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "certrotate.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: certrotate.certificates
+      rules:
+        - alert: CertRotateCertificateExpiresIn14Days
+          expr: certrotate_certificate_expiry_seconds < 14 * 86400 and certrotate_certificate_expiry_seconds >= 7 * 86400
+          for: {{ $for }}
+          labels: {severity: warning}
+          annotations:
+            summary: {{ `Certificate {{ $labels.namespace }}/{{ $labels.name }} on {{ $labels.cluster }} expires in less than 14 days` | quote }}
+            description: {{ `Kind {{ $labels.kind }}. Remaining: {{ $value | humanizeDuration }}. See docs/runbook.md.` | quote }}
+        - alert: CertRotateCertificateExpiresIn7Days
+          expr: certrotate_certificate_expiry_seconds < 7 * 86400 and certrotate_certificate_expiry_seconds >= 0
+          for: {{ $for }}
+          labels: {severity: critical}
+          annotations:
+            summary: {{ `Certificate {{ $labels.namespace }}/{{ $labels.name }} on {{ $labels.cluster }} expires in less than 7 days` | quote }}
+            description: {{ `Kind {{ $labels.kind }}. Remaining: {{ $value | humanizeDuration }}.` | quote }}
+        - alert: CertRotateCertificateExpired
+          expr: certrotate_certificate_expiry_seconds < 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: {{ `Certificate {{ $labels.namespace }}/{{ $labels.name }} on {{ $labels.cluster }} has expired` | quote }}
+    - name: certrotate.service
+      rules:
+        - alert: CertRotateDiscoveryStale
+          expr: time() - certrotate_discovery_last_success_timestamp_seconds > {{ mul $stale 60 }}
+          for: 5m
+          labels: {severity: warning}
+          annotations:
+            summary: {{ printf "No successful discovery for cluster {{ $labels.cluster }} in over %d minutes" $stale | quote }}
+        - alert: CertRotateClusterDown
+          expr: certrotate_cluster_up == 0
+          for: {{ $for }}
+          labels: {severity: critical}
+          annotations:
+            summary: {{ `CertRotate cannot reach cluster {{ $labels.cluster }}` | quote }}
+        - alert: CertRotateRotationFailed
+          expr: increase(certrotate_rotation_total{result="failed"}[15m]) > 0
+          labels: {severity: critical}
+          annotations:
+            summary: {{ `Rotation failed on cluster {{ $labels.cluster }}` | quote }}
+        - alert: CertRotateRotationRolledBack
+          expr: increase(certrotate_rotation_total{result="rolled_back"}[15m]) > 0
+          labels: {severity: warning}
+          annotations:
+            summary: {{ `Rotation was rolled back on cluster {{ $labels.cluster }}` | quote }}
+        - alert: CertRotateTargetDown
+          expr: up{job="{{ include "certrotate.fullname" . }}"} == 0
+          for: 5m
+          labels: {severity: critical}
+          annotations:
+            summary: CertRotate metrics endpoint is not being scraped successfully
+{{- end }}

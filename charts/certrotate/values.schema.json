@@ -1,0 +1,398 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": [
+        "repository"
+      ],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "strategy": {
+      "enum": [
+        "Recreate",
+        "RollingUpdate"
+      ]
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "database": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^(postgres(ql)?://.+)?$"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "existingSecretKey": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "config": {
+      "type": "object",
+      "properties": {
+        "authMode": {
+          "enum": [
+            "ldap",
+            "local"
+          ]
+        },
+        "kubeMode": {
+          "enum": [
+            "auto",
+            "incluster",
+            "kubeconfig",
+            "token"
+          ]
+        },
+        "cookieSecure": {
+          "type": "boolean"
+        },
+        "logLevel": {
+          "enum": [
+            "DEBUG",
+            "INFO",
+            "WARNING",
+            "ERROR",
+            "CRITICAL"
+          ]
+        },
+        "discoveryIntervalSeconds": {
+          "type": "integer",
+          "minimum": 30
+        },
+        "engineIntervalSeconds": {
+          "type": "integer",
+          "minimum": 5
+        },
+        "dataDir": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "extraEnv": {
+          "type": "array"
+        },
+        "jwtTtlSeconds": {
+          "type": "integer",
+          "minimum": 60
+        },
+        "ldapResyncIntervalSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "renewBeforeDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "warnDays": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "keyAlgorithm": {
+          "type": "string",
+          "pattern": "^(RSA-(2048|3072|4096)|EC-P(256|384))$|^[A-Za-z0-9_-]+$"
+        },
+        "caBundleFile": {
+          "type": "string"
+        },
+        "systemNamespacePrefixes": {
+          "type": "string"
+        },
+        "managedLabel": {
+          "type": "string"
+        },
+        "verifyTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "verifyRetries": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "issuerTimeoutSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requestStuckMinutes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "corsOrigins": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "enableApiDocs": {
+          "type": "boolean"
+        }
+      }
+    },
+    "secret": {
+      "type": "object",
+      "properties": {
+        "existingSecret": {
+          "type": "string"
+        },
+        "sessionSecret": {
+          "type": "string",
+          "pattern": "^$|^.{32,}$"
+        },
+        "secretKey": {
+          "type": "string",
+          "pattern": "^$|^[A-Za-z0-9_-]{43}=$"
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "serviceMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "insecureSkipVerify": {
+              "type": "boolean"
+            },
+            "tlsServerName": {
+              "type": "string"
+            },
+            "caConfigMap": {
+              "type": "string"
+            },
+            "caConfigMapKey": {
+              "type": "string"
+            }
+          }
+        },
+        "prometheusRule": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "discoveryStaleMinutes": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "route": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "tls": {
+          "type": "object",
+          "properties": {
+            "termination": {
+              "enum": [
+                "edge",
+                "reencrypt",
+                "passthrough"
+              ]
+            },
+            "insecureEdgeTerminationPolicy": {
+              "enum": [
+                "Allow",
+                "Disable",
+                "Redirect",
+                "None"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "size": {
+          "type": "string"
+        },
+        "accessModes": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "ReadWriteOnce",
+              "ReadWriteOncePod"
+            ]
+          }
+        }
+      }
+    },
+    "rbac": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "boolean"
+        },
+        "write": {
+          "type": "boolean"
+        },
+        "openshiftConfigConfigMaps": {
+          "type": "boolean"
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ldap": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^(ldaps?://.+)?$"
+        },
+        "startTls": {
+          "type": "boolean"
+        },
+        "verify": {
+          "type": "boolean"
+        },
+        "caFile": {
+          "type": "string"
+        },
+        "bindDn": {
+          "type": "string"
+        },
+        "userBase": {
+          "type": "string"
+        },
+        "userFilter": {
+          "type": "string"
+        },
+        "groupAttr": {
+          "type": "string"
+        },
+        "displayAttr": {
+          "type": "string"
+        },
+        "adminGroups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "approverGroups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "operatorGroups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "viewerGroups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "properties": {
+        "retentionDays": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "archiveDir": {
+          "type": "string",
+          "pattern": "^(/.*)?$"
+        },
+        "existingClaim": {
+          "type": "string"
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "dir": {
+          "type": "string",
+          "pattern": "^(/.*)?$"
+        },
+        "intervalSeconds": {
+          "type": "integer",
+          "minimum": 60
+        },
+        "keep": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "existingClaim": {
+          "type": "string"
+        }
+      }
+    },
+    "tls": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "mountPath": {
+          "type": "string",
+          "pattern": "^/"
+        }
+      }
+    }
+  }
+}

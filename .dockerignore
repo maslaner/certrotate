@@ -1,0 +1,13 @@
+.deps
+.git
+**/__pycache__
+**/.pytest_cache
+backend/tests
+backend/demo
+backend/data
+tests
+docs
+test
+charts
+bundle
+monitoring

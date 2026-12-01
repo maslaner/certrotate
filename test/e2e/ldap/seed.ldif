@@ -1,0 +1,46 @@
+dn: dc=corp,dc=test
+objectClass: dcObject
+objectClass: organization
+o: corp
+dc: corp
+
+dn: ou=people,dc=corp,dc=test
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=corp,dc=test
+objectClass: organizationalUnit
+ou: groups
+
+dn: uid=ayse,ou=people,dc=corp,dc=test
+objectClass: inetOrgPerson
+uid: ayse
+cn: Ayse Yilmaz
+sn: Yilmaz
+displayName: Ayşe Yılmaz
+mail: ayse@corp.test
+userPassword: ayse-pass
+
+dn: uid=mehmet,ou=people,dc=corp,dc=test
+objectClass: inetOrgPerson
+uid: mehmet
+cn: Mehmet K
+sn: K
+userPassword: mehmet-pass
+
+dn: uid=nobody,ou=people,dc=corp,dc=test
+objectClass: inetOrgPerson
+uid: nobody
+cn: No Group
+sn: Group
+userPassword: nobody-pass
+
+dn: cn=cert-admins,ou=groups,dc=corp,dc=test
+objectClass: groupOfNames
+cn: cert-admins
+member: uid=ayse,ou=people,dc=corp,dc=test
+
+dn: cn=cert-viewers,ou=groups,dc=corp,dc=test
+objectClass: groupOfNames
+cn: cert-viewers
+member: uid=mehmet,ou=people,dc=corp,dc=test

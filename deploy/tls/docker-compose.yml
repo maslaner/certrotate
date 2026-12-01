@@ -1,0 +1,30 @@
+# HTTPS in front of CertRotate on a plain Docker host.
+#   docker compose -f deploy/tls/docker-compose.yml up -d
+# Caddy terminates TLS. With a public DNS name it obtains a certificate on its own;
+# for an internal name it issues one from its local CA (export it from the caddy_data
+# volume and distribute it to the browsers).
+# Set CERTROTATE_HOST (for example certrotate.example.internal) and keep COOKIE_SECURE=true.
+services:
+  certrotate:
+    image: certrotate:latest
+    restart: unless-stopped
+    env_file: ../../.env
+    environment:
+      COOKIE_SECURE: "true"
+      PUBLIC_URL: https://${CERTROTATE_HOST:?set CERTROTATE_HOST}
+    volumes:
+      - certrotate-data:/data
+    expose: ["8080"]
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [certrotate]
+    ports: ["443:443", "80:80"]
+    environment:
+      CERTROTATE_HOST: ${CERTROTATE_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  certrotate-data:
+  caddy_data:
